@@ -6060,6 +6060,60 @@ function stackedPigPen(parent) {
 }
 
 
+function kitchenGarden() {
+  const g=group(court,0,0,0);
+  g.name='厨房旁菜园与废石料';
+  const smooth=t=>{const u=clamp(t,0,1); return u*u*(3-2*u);};
+  const grain=(x,z)=>Math.sin(x*1.49+z*1.12)*.014+Math.sin(z*2.20-x*.56)*.011;
+  // Same height field as annexTerrain, west of the kitchen terrace.
+  function groundY(x,z) {
+    const d=-21.16-x, lz=z-platformBack;
+    const drop=smooth((lz-8.97)/.54)*smooth(d/.52)*.32;
+    const toLow=smooth((d-1.25)/4.3)*smooth((lz-6.54)/2.95);
+    return mix(1.754-drop,.172,toLow)+grain(-d,lz)*smooth(d/.60);
+  }
+  const bark=surface('bark',[105,94,77],1,.041);
+  const leaves=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
+  for(const [tx,tz,th] of [[-27.7,-7.6,7.6],[-24.7,-8.35,6.2],[-26.3,-1.0,6.8]]) {
+    const tree=group(g,tx,groundY(tx,tz)-.04,tz);
+    forestTree(tree,{height:th,trunk:.30,spread:3.4,walnut:false,radius:1.6},bark,leaves);
+  }
+  // Vegetable beds on the north (left-hand) side: two soil beds with rows.
+  const greens=[0x5c7a2e,0x6d8a35,0x4c6b28].map(hex=>
+    new T.MeshStandardMaterial({color:hex,roughness:.9,flatShading:true}));
+  const vegGeo=new T.SphereGeometry(1,7,6);
+  for(const bz of [-7.85,-6.35]) {
+    const cx=-26.85, gy=groundY(cx,bz);
+    plasterBox(g,m.earth,cx,gy+.09,bz,2.5,.18,1.15);
+    for(const rz of [-.28,.28]) for(let i=0;i<7;i++) {
+      const px=cx-1.05+i*.35+between(-.04,.04), pz=bz+rz+between(-.03,.03);
+      const r=between(.085,.13);
+      put(g,vegGeo,pick(greens),px,gy+.18+r*.55,pz,r,r*.72,r);
+      put(g,vegGeo,pick(greens),px+r*.5,gy+.18+r*.4,pz+r*.3,r*.62,r*.5,r*.62);
+    }
+  }
+  // Leftover dressed stones on the south (right-hand) side: long cuboids
+  // scattered at random angles, a few tilted, a few stacked.
+  const boxGeo=new T.BoxGeometry(1,1,1);
+  function stoneBar(x,z,len,w,h,ry,tilt,mat,yBase) {
+    const mesh=put(g,boxGeo,mat,x,yBase+h/2-.03,z,len,h,w);
+    mesh.rotation.set(tilt*.4,ry,tilt);
+    return mesh;
+  }
+  for(let i=0;i<11;i++) {
+    let x=between(-27.8,-22.4), z=between(-4.4,-0.7);
+    if(z>-1.8) x=between(-27.8,-24.6);
+    const len=between(1.3,2.3), w=between(.30,.42), h=between(.26,.38);
+    const tilt=i%3===0?between(-.22,.22):between(-.06,.06);
+    stoneBar(x,z,len,w,h,between(0,Math.PI),tilt,i%2?m.ashlar:m.bluestone,groundY(x,z));
+  }
+  const sx=-24.6, sz=-2.6, sg=groundY(sx,sz);
+  stoneBar(sx-.3,sz,1.9,.36,.30,.18,.03,m.ashlar,sg);
+  stoneBar(sx+.35,sz+.1,1.7,.36,.30,.30,-.04,m.bluestone,sg);
+  stoneBar(sx,sz,1.6,.34,.28,1.35,.18,m.ashlar,sg+.31);
+  flush(g);
+}
+
 function backTerrain() {
   const g=group(court,0,0,0);
   g.name='房后水沟与崖上平地树林';
@@ -6321,6 +6375,7 @@ function start() {
   courtyardLandscaping();
   leftAnnex();
   backTerrain();
+  kitchenGarden();
   tetheredBuffalo();
   renderer.shadowMap.needsUpdate=true;
 
