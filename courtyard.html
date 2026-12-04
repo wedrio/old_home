@@ -4457,7 +4457,7 @@ const m = {
   paleDoor:surface('paintedWood',[174,171,159],.89,.013),
   darkDoor:surface('paintedWood',[59,46,42],.72,.012),
   tile:surface('clay',[105,107,111],.94,.025),
-  ridge:surface('clay',[109,109,108],.93,.024),
+  ridge:surface('clay',[70,68,66],.93,.024),
   paver:surface('stone',[180,171,154],.99,.032),
   bluestone:surface('stone',[135,140,140],.98,.027),
   ashlar:surface('stone',[137,129,113],1,.038),
@@ -5105,22 +5105,22 @@ function roofPanel(parent,{x=0,z=roofPlan.z,angle=0,length,limits,valley=[false,
     for(let j=0;j<10;j++) {
       const z0=j*length/10, z1=(j+1)*length/10;
       const y0=roofHeight(z0/length), y1=roofHeight(z1/length);
-      const edge=box(plane,m.ridge,gableEdge,(y0+y1)/2+.02,(z0+z1)/2,.13,.091,Math.hypot(z1-z0,y1-y0)+.03);
+      const edge=box(plane,m.ridge,gableEdge,(y0+y1)/2+.055,(z0+z1)/2,.19,.135,Math.hypot(z1-z0,y1-y0)+.03);
       edge.rotation.x=Math.atan2(y0-y1,z1-z0);
     }
   }
 }
 
-function crest(parent,path,hip=false) {
+function crest(parent,path,hip=false,scale=1) {
   const length=path.getLength(), count=Math.round(length/(hip?.225:.32));
   const spacing=length/count;
-  const half=hip?.112:.129;
+  const half=(hip?.17:.20)*scale;
   const rows=[];
   for(let i=0;i<=count*3;i++) {
     const t=i/(count*3), point=path.getPointAt(t), forward=path.getTangentAt(t);
     const right=vec(forward.z,0,-forward.x).normalize();
-    rows.push([[-1,-.001],[-.73,.077],[0,.117],[.73,.077],[1,-.001]].map(([x,y])=>
-      point.clone().addScaledVector(right,x*half).add(vec(0,y,0))));
+    rows.push([[-1,-.001],[-.75,.115],[0,.185],[.75,.115],[1,-.001]].map(([x,y])=>
+      point.clone().addScaledVector(right,x*half).add(vec(0,y*scale,0))));
   }
   surfaceGrid(parent,m.ridge,rows);
   for(let i=0;i<count;i++) {
@@ -5129,7 +5129,7 @@ function crest(parent,path,hip=false) {
     const right=vec(forward.z,0,-forward.x).normalize();
     const up=forward.clone().cross(right);
     const rotation=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(right,up,forward));
-    instance(pick(covers),m.ridge,from.x,from.y+.071,from.z,hip?1.41:1.61,hip?.78:.83,spacing+.030,rotation,between(.82,1.05));
+    instance(pick(covers),m.ridge,from.x,from.y+.108*scale,from.z,(hip?1.85:2.05)*scale,(hip?.95:1.0)*scale,spacing+.030,rotation,between(.82,1.05));
   }
   flush(parent);
 }
@@ -5217,8 +5217,31 @@ function connectedRoof() {
   const ridgePath=new T.CurvePath();
   for(let i=1;i<p.length;i++) ridgePath.add(new T.LineCurve3(p[i-1],p[i]));
   crest(root,ridgePath);
+  // Main house (正房): same ridge style as the other roofs, only more
+  // exaggerated - a bigger crest, and at each end a smooth curved horn
+  // (curled upturned ridge end) instead of stacked blocks.
+  {
+    const x0=westRidgeX+bend, x1=eastRidgeX-bend, cx=(x0+x1)/2;
+    const mainPath=new T.CurvePath();
+    mainPath.add(new T.LineCurve3(vec(x0,ridge,z),vec(x1,ridge,z)));
+    crest(root,mainPath,false,1.5);
+    for(const side of [-1,1]) {
+      const endX=side<0?x0:x1, out=side;
+      const horn=[
+        vec(endX-out*1.35,ridge,z),
+        vec(endX-out*.45,ridge+.10,z),
+        vec(endX+out*.06,ridge+.32,z),
+        vec(endX+out*.30,ridge+.58,z),
+        vec(endX+out*.28,ridge+.80,z),
+        vec(endX+out*.12,ridge+.94,z)
+      ];
+      crest(root,new T.CatmullRomCurve3(horn),false,.92);
+      const tip=box(root,m.ridge,endX+out*.10,ridge+1.02,z,.17,.17,.17); tip.rotation.z=.78;
+    }
+    const gem=box(root,m.ridge,cx,ridge+.40,z,.19,.19,.19); gem.rotation.z=.78;
+  }
   for(const side of [-1,1]) {
-    stone(m.ridge,ridgeXAt(side),ridge+.122,roofEndAt(side)+.045,.24,.17,.22,0,.98);
+    stone(m.ridge,ridgeXAt(side),ridge+.19,roofEndAt(side)+.045,.36,.27,.30,0,.98);
   }
   flush(root);
 }
@@ -5273,7 +5296,10 @@ function wing(side) {
   plasterBox(house,m.plinth,(footing[0]+footing[1])/2,.056,0,footing[1]-footing[0],.15,2*face+wallDepth);
 
   const front=group(house,localX(wallFront),0,0,side*pi/2);
-  facade(front,-face-wallDepth/2,face+wallDepth/2,0,[]);
+  // West wing end wall sits on top of the annex front wall: no blue-grey
+  // band of its own, so the paint line stays at the annex wall top.
+  if(side<0) plasterBox(front,m.plaster,0,wallHeight/2,0,2*face+wallDepth,wallHeight,wallDepth);
+  else facade(front,-face-wallDepth/2,face+wallDepth/2,0,[]);
 }
 function courtyardGallery() {
   const gallery=group(court,0,slab,0);
@@ -5609,22 +5635,22 @@ function leftAnnex() {
   const lowTop=floor+2.17;
   side(west+wallDepth/2,back,frontBayStart,floor,kitchen);
   side(west+wallDepth/2,frontBayStart,lowA,floor,upper);
-  side(west+wallDepth/2,lowB,front,floor,upper);
+  side(west+wallDepth/2,lowB,front-wallDepth,floor,upper);
   side(west+wallDepth/2,lowA,lowB,lowTop,upper);
   const lowDoor=group(annex,west+.115,floor,lowerDoorZ,-pi/2);
   lowDoor.name='低位入口';
   sideAnnexDoor(lowDoor,lowerHalf*2,lowTop-floor,.03,.98);
   plasterBox(annex,m.packedEarth,west-.128,floor/2,lowerDoorZ,.27,floor,lowerHalf*2+.06);
-  walls(west,east,floor,kitchen+.014,back+.115,m.ashlar);
+  walls(west,east,0,kitchen+.014,back+.115,m.band);
   walls(east,bayRight,floor,levelHeight,penBack+.105,m.ashlar);
   side(pigEnd,penBack+.13,front-.26,floor,floor+1.19,m.ashlar);
   side(poultryEnd,penBack+.12,penBack+1.91,floor,floor+1.53,m.ashlar);
-  walls(west,east,floor,upper+.014,front-.115,m.packedEarth);
+  walls(west,east,0,upper-.16,front-.115,m.band);
   const cowFace=front-.115;
-  walls(east,doorLeft,floor,levelHeight,cowFace,m.packedEarth);
-  walls(doorRight,bayRight,floor,levelHeight,cowFace,m.packedEarth);
+  walls(east,doorLeft,0,levelHeight,cowFace,m.band);
+  walls(doorRight,bayRight,0,levelHeight,cowFace,m.band);
   const jambTop=floor+2.27;
-  walls(doorLeft,doorRight,jambTop,levelHeight,cowFace,m.packedEarth);
+  walls(doorLeft,doorRight,jambTop,levelHeight,cowFace,m.band);
   for(const x of [doorLeft+.058,doorRight-.058]) beam(m.blackWood,x,(floor+jambTop)/2,cowFace+.014,.115,jambTop-floor,.20);
   beam(m.blackWood,(doorLeft+doorRight)/2,jambTop-.045,cowFace+.014,doorRight-doorLeft,.115,.20);
   beam(m.plinth,(doorLeft+doorRight)/2,floor-.035,front+.13,doorRight-doorLeft+.23,.126,.42);
@@ -5679,7 +5705,8 @@ function leftAnnex() {
   annexStairs(inside,1.05,7,.29,mainFloor,kitchen,kitchen);
   stackedPigPen(annex);
   const rear=group(room,0,kitchen-upper,0);
-  solidWall(rear,-width/2,width/2,0,wallTop,-depth+.115+wallDepth/2,wallDepth);
+  plasterBox(rear,m.band,0,(upper-kitchen)/2,-depth+.115+wallDepth/2,width,upper-kitchen,wallDepth);
+  plasterBox(rear,m.plaster,0,(upper-kitchen+wallTop)/2,-depth+.115+wallDepth/2,width,wallTop-(upper-kitchen),wallDepth);
   const stove=group(annex,west+.97,kitchen,penBack+.86);
   stove.name='柴火灶';
   box(stove,m.ashlar,0,.37,0,1.29,.74,1.03);
@@ -5801,7 +5828,12 @@ function annexTerrain(parent,terraceWidth,terraceEnd,stairLeft,stairRun,lowerDoo
     const surface=surfaceGrid(land,m.packedEarth,rows);
     texture(surface);
     const edges=[rows[0],rows.at(-1),rows.map(row=>row[0]),rows.map(row=>row.at(-1))];
-    for(const edge of edges) texture(surfaceGrid(land,m.packedEarth,edge.map(p=>[vec(p.x,.002,p.z),p])));
+    const flat=rows.flat();
+    const cen=flat.reduce((a,p)=>[a[0]+p.x/flat.length,a[1]+p.z/flat.length],[0,0]);
+    for(const edge of edges) texture(surfaceGrid(land,m.packedEarth,edge.map(p=>{
+      let ox=p.x-cen[0], oz=p.z-cen[1]; const l=Math.hypot(ox,oz)||1;
+      return [vec(p.x+ox/l*.55,.002,p.z+oz/l*.55),p];
+    })));
   }
   const highRows=[];
   const divisions=Math.ceil(stairLeft/.34);
