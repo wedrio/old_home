@@ -5602,6 +5602,135 @@ function growTree(tree,{height,trunk,spread,walnut,radius},bark,leaves) {
   put(tree,canopy,leaves,0,0,0);
 }
 
+function forestTree(tree,{height,trunk,spread,walnut,radius},bark,leaves) {
+  const barkPositions=[], barkUV=[], barkIndices=[];
+  const leafPositions=[], leafColors=[];
+  const up=vec(0,1,0);
+  const color=new T.Color();
+  const palette=(walnut?[0x56682a,0x738339,0x52622d,0x8a9445,0x465b2b,0x62763b]:
+    [0x475b2c,0x627437,0x536e32,0x798844,0x41552a,0x688147]).map(hex=>new T.Color(hex));
+  const segment=new T.Vector3();
+
+  function wood(nodes,radii,sides) {
+    const path=new T.CatmullRomCurve3(nodes);
+    const slices=Math.max(3,(nodes.length-1)*3);
+    const base=barkPositions.length/3;
+    const frames=path.computeFrenetFrames(slices);
+    const uvOffset=rand();
+    for(let j=0;j<=slices;j++) {
+      const t=j/slices, center=path.getPoint(t);
+      const interval=t*(radii.length-1), k=Math.min(radii.length-2,Math.floor(interval));
+      const r=mix(radii[k],radii[k+1],interval-k);
+      for(let i=0;i<=sides;i++) {
+        const a=i/sides*2*pi;
+        const width=r*(1+.10*Math.cos(a*3+.54)+.052*Math.cos(a*5+j*.19));
+        const p=center.clone().addScaledVector(frames.normals[j],width*Math.cos(a)).addScaledVector(frames.binormals[j],width*Math.sin(a));
+        barkPositions.push(p.x,p.y,p.z); barkUV.push(uvOffset+i/sides,.39*center.y);
+        if(i>0 && j>0) {
+          const b=base+j*(sides+1)+i;
+          barkIndices.push(b-sides-2,b-sides-1,b,b-sides-2,b,b-1);
+        }
+      }
+    }
+  }
+
+  function blade(center,tangent,normal,length,width,tone) {
+    const axis=tangent.clone().normalize();
+    const side=segment.crossVectors(axis,normal).normalize().clone();
+    const p0=center.clone().addScaledVector(axis,-length*.50);
+    const p1=center.clone().addScaledVector(axis,-length*.21).addScaledVector(side,width*.45);
+    const p2=center.clone().addScaledVector(axis,length*.22).addScaledVector(side,width*.34);
+    const p3=center.clone().addScaledVector(axis,length*.50).addScaledVector(normal,-length*.079);
+    const p4=center.clone().addScaledVector(axis,length*.19).addScaledVector(side,-width*.35);
+    const p5=center.clone().addScaledVector(axis,-length*.20).addScaledVector(side,-width*.47);
+    const peak=center.clone().addScaledVector(normal,width*.18);
+    const rim=[p0,p1,p2,p3,p4,p5];
+    for(let i=0;i<6;i++) {
+      const shade=i<3?1.04:.84;
+      for(const [point,multiplier] of [[peak,1.025],[rim[i],shade],[rim[(i+1)%6],shade]]) {
+        leafPositions.push(point.x,point.y,point.z);
+        leafColors.push(tone.r*multiplier,tone.g*multiplier,tone.b*multiplier);
+      }
+    }
+  }
+
+  function spray(center,size,tone) {
+    const a=between(0,2*pi);
+    const axis=vec(Math.cos(a),between(-.61,.54),Math.sin(a)).normalize();
+    const side=vec(-Math.sin(a),0,Math.cos(a));
+    const normal=side.clone().cross(axis).normalize().multiplyScalar(-1);
+    if(!walnut) {
+      blade(center,axis,normal,size,size*between(.40,.66),tone);
+      return;
+    }
+    // Walnut terminal leaflet and opposed pairs on a shared rachis.
+    blade(center.clone().addScaledVector(axis,size*.46),axis,normal,size*.44,size*.19,tone);
+    for(let i=0;i<3;i++) for(const sign of [-1,1]) {
+      const leafAxis=axis.clone().multiplyScalar(.62).addScaledVector(side,sign*.80);
+      const at=center.clone().addScaledVector(axis,size*(i*.18-.25)).addScaledVector(side,sign*size*.15);
+      blade(at,leafAxis,normal,size*(i===1?.45:.38),size*.16,tone);
+    }
+  }
+
+  function crown(center,rx,ry,rz,count) {
+    const hue=pick(palette);
+    for(let i=0;i<count;i++) {
+      const az=between(0,2*pi), dy=between(-1,1), flat=Math.sqrt(1-dy*dy), r=between(.32,1)**.61;
+      const p=center.clone().add(vec(Math.cos(az)*flat*r*rx,dy*r*ry,Math.sin(az)*flat*r*rz));
+      color.copy(hue).lerp(pick(palette),between(.02,.53)).multiplyScalar(between(.79,1.20));
+      spray(p,walnut?between(.34,.62):between(.17,.35),color);
+    }
+  }
+
+  const lean=.14;
+  const frontLean=.12;
+  const main=[vec(0,-.034,0),vec(lean*.22,height*.19,-.085),vec(lean*.31,height*.37,.075),
+    vec(lean,height*.59,frontLean*.38),vec(lean*.55,height*.77,frontLean*.84),vec(lean*.32,height*.90,frontLean)];
+  wood(main,[trunk*1.24,trunk*.91,trunk*.77,trunk*.54,trunk*.28,.045],13);
+  for(let i=0;i<(walnut?6:8);i++) {
+    const angle=i/(walnut?6:8)*2*pi+between(-.27,.27);
+    const dir=vec(Math.cos(angle),0,Math.sin(angle));
+    const far=radius*between(.79,1.22);
+    wood([vec(0,.37,0),dir.clone().multiplyScalar(far*.42).add(vec(0,.081,0)),dir.multiplyScalar(far).add(vec(0,.005,0))],
+      [trunk*.41,trunk*between(.14,.26),.012],7);
+  }
+  const branches=9;
+  for(let i=0;i<branches;i++) {
+    const angle=i*2.399963+between(-.22,.22);
+    const direction=vec(Math.cos(angle),0,Math.sin(angle));
+    const t=i/(branches-1), reach=spread*mix(.75,.36,t)*between(.87,1.11);
+    const baseY=height*mix(.33,.75,t);
+    const origin=vec(lean*mix(.27,.71,t),baseY,frontLean*t*.7);
+    const elbow=origin.clone().addScaledVector(direction,reach*.43).add(vec(0,height*between(.064,.104),0));
+    const end=origin.clone().addScaledVector(direction,reach).add(vec(0,height*mix(.245,.13,t),0));
+    const r=trunk*mix(.42,.17,t);
+    wood([origin,elbow,end],[r,r*.64,r*.13],8);
+    for(let j=0;j<4;j++) {
+      const offset=(j-1.5)*between(.40,.55);
+      const a=angle+offset;
+      const d=vec(Math.cos(a),0,Math.sin(a));
+      const start=elbow.clone().lerp(end,between(.22,.76));
+      const tip=start.clone().addScaledVector(d,spread*between(.18,.33)).add(vec(0,height*between(.054,.12),0));
+      wood([start,start.clone().lerp(tip,.54).add(vec(0,-.095,0)),tip],[r*.37,r*.19,.014],6);
+      const cluster=spread*between(.22,.34);
+      crown(tip,cluster,cluster*between(.59,.85),cluster*between(.82,1.18),46);
+    }
+  }
+  crown(main[5],spread*.45,spread*.24,spread*.36,130);
+
+  const trunkMesh=new T.BufferGeometry();
+  trunkMesh.setAttribute('position',new T.Float32BufferAttribute(barkPositions,3));
+  trunkMesh.setAttribute('uv',new T.Float32BufferAttribute(barkUV,2));
+  trunkMesh.setIndex(barkIndices);
+  trunkMesh.computeVertexNormals();
+  put(tree,trunkMesh,bark,0,0,0);
+  const canopy=new T.BufferGeometry();
+  canopy.setAttribute('position',new T.Float32BufferAttribute(leafPositions,3));
+  canopy.setAttribute('color',new T.Float32BufferAttribute(leafColors,3));
+  canopy.computeVertexNormals();
+  put(tree,canopy,leaves,0,0,0);
+}
+
 function leftAnnex() {
   const {west,east,bayRight,back,penBack,front,floor,upper,kitchen,doorLeft,doorRight}=annexPlan;
   const annex=group(court,0,0,0);
@@ -5933,10 +6062,9 @@ function stackedPigPen(parent) {
 
 function backTerrain() {
   const g=group(court,0,0,0);
-  g.name='房后水沟与后山树林';
+  g.name='房后水沟与崖上平地树林';
   const back=platformBack, x0=-22, x1=17;
   const sstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t);};
-  // Near bank between the back wall and the ditch.
   const bankRow=z=>{const r=[]; for(let i=0;i<=13;i++) r.push(vec(mix(x0,x1,i/13),.012,z)); return r;};
   surfaceGrid(g,m.packedEarth,[bankRow(back+.01),bankRow(-9.66)]);
   // The ditch: a shallow channel running along the back, fading out at both ends.
@@ -5953,55 +6081,65 @@ function backTerrain() {
   surfaceGrid(g,water,[
     [vec(-17,-.42,-11.02),vec(-17,-.42,-10.08)],
     [vec(15,-.42,-11.02),vec(15,-.42,-10.08)]]);
-  // Far bank.
-  surfaceGrid(g,m.packedEarth,[bankRow(-11.44),bankRow(-12.35)]);
-  // The hill behind: rises to about eave height, with a shoulder behind the annex.
-  function hillY(x,z) {
-    const s=sstep(-13,-19,x);
-    const foot=mix(-12.3,-9.6,s), range=mix(14,9.5,s);
-    const d=foot-z;
+  surfaceGrid(g,m.packedEarth,[bankRow(-11.44),bankRow(-12.05)]);
+  // Behind the ditch the ground jumps almost vertically to a flat plateau
+  // about as high as the roof tiles.
+  const cliffProfile=[[0,0],[.35,2.4],[.7,4.7],[1,6.3]];
+  function backHeight(x,z) {
+    const fx=sstep(38,30,Math.abs(x));
+    const d=-12.1-z;
     if(d<=0) return 0;
-    const t=clamp(d/range,0,1);
-    const fx=sstep(36,24,Math.abs(x));
-    return 6.3*t*t*(3-2*t)*fx+Math.sin(x*.33+2.1)*Math.sin(z*.41)*.22*t*fx;
+    const t=clamp(d/1.2,0,1);
+    let h=6.3;
+    if(t<1) {
+      h=0;
+      for(let k=1;k<cliffProfile.length;k++) {
+        const [t1,h1]=cliffProfile[k], [t0,h0]=cliffProfile[k-1];
+        if(t<=t1) { h=mix(h0,h1,(t-t0)/(t1-t0)); break; }
+      }
+      h+=Math.sin(x*1.3)*.15*t*(1-t);
+    }
+    return h*fx;
   }
   const hillRows=[];
-  for(let j=0;j<=16;j++) {
-    const z=-11.3-j*1.55, row=[];
-    for(let i=0;i<=24;i++) { const x=mix(-36,36,i/24); row.push(vec(x,hillY(x,z),z)); }
+  for(let j=0;j<=19;j++) {
+    const z=-11.5-j*1.3, row=[];
+    for(let i=0;i<=26;i++) { const x=mix(-38,38,i/26); row.push(vec(x,backHeight(x,z),z)); }
     hillRows.push(row);
   }
   surfaceGrid(g,m.packedEarth,hillRows);
-  // Forest on the hill: light distant trees, kept clear of the stair corridor.
-  const leafMats=[0x55682e,0x687a38,0x475a2a,0x5d7031].map(hex=>
-    new T.MeshStandardMaterial({color:hex,roughness:.95,flatShading:true}));
-  const crownGeo=new T.SphereGeometry(1,9,7);
-  let planted=0, guard=0;
-  while(planted<24 && guard++<500) {
-    const x=between(-28,28), z=between(-33,-13.8);
-    if(x>-23.5&&x<-14&&z>-20.5) continue;
-    const y=hillY(x,z);
-    if(y<.5) continue;
-    const h=between(4.4,7.6), tree=group(g,x,y-.06,z);
-    put(tree,new T.CylinderGeometry(.085,.15,h*.46,7),m.wood,0,h*.23,0);
-    const r=h*.30;
-    for(let k=0;k<3;k++) {
-      put(tree,crownGeo,pick(leafMats),between(-.3,.3)*r,h*(.52+k*.17),between(-.3,.3)*r,
-        r*between(.85,1.15),r*.74,r*between(.85,1.15));
+  // Dense, tall forest on the flat top, built like the courtyard trees.
+  const bark=surface('bark',[105,94,77],1,.041);
+  const leaves=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
+  for(let rz=0;rz<5;rz++) {
+    const zBase=-16.5-rz*4;
+    for(let rx=0;rx<14;rx++) {
+      const x=-29+rx*4.6+between(-1.5,1.5), z=zBase+between(-1.6,1.6);
+      if(x>-25.5&&x<-18&&z>-18) continue;
+      if(rand()<.22) continue;
+      const tree=group(g,x,6.24,z);
+      forestTree(tree,{height:between(8.6,11.8),trunk:between(.30,.44),
+        spread:between(3.3,4.5),walnut:false,radius:between(1.5,2.1)},bark,leaves);
     }
-    planted++;
   }
-  // Stairs from in front of the pig pen: flight A climbs north west of the
-  // terrace, a landing turns, and flight B climbs the hill shoulder.
-  const flightA=group(court,-21.0,0,-8.9);
-  flightA.name='猪圈前向左石阶';
-  annexStairs(flightA,1.35,13,.44,3.1,.25,0);
-  plasterBox(court,m.packedEarth,-20.6,1.51,-9.6,2.8,3.02,2.2);
-  plasterBox(court,m.plinth,-20.6,3.05,-9.6,2.84,.10,2.24);
-  plasterBox(court,m.bluestone,-19.9,2.97,-10.98,1.35,.14,.80);
-  const flightB=group(court,-18.2,0,-16.8,-0.235);
-  flightB.name='转上房后山坡石阶';
-  annexStairs(flightB,1.3,13,.44,4.9,2.95,0);
+  // Stairs by the pig pen: a short flight heads outward (west) from the
+  // terrace, a landing turns, and the main flight runs north parallel to
+  // the pen, hugging the terrace wall, up the bank to the plateau.
+  const flightOut=group(court,-23.5,0,-6.3,pi/2);
+  flightOut.name='猪圈前向外石阶';
+  annexStairs(flightOut,1.35,5,.44,2.85,1.8,0);
+  plasterBox(court,m.packedEarth,-24.25,1.42,-6.3,1.8,2.84,1.7);
+  plasterBox(court,m.plinth,-24.25,2.87,-6.3,1.84,.08,1.74);
+  const flightUp=group(court,-23.3,0,-13.6);
+  flightUp.name='平行猪圈上坡石阶';
+  annexStairs(flightUp,1.3,16,.42,6.3,2.82,0);
+  // A stepped stone wall hugs the east side of the climbing flight.
+  for(let k=0;k<8;k++) {
+    const z=-13.18+k*.84;
+    const stairY=6.3-((z+13.6)/6.72)*3.48;
+    const topY=stairY+.42;
+    plasterBox(court,m.ashlar,-22.42,topY/2,z,.40,topY,.86);
+  }
   flush(g);
   flush(court);
 }
