@@ -5930,6 +5930,82 @@ function stackedPigPen(parent) {
   for(const x of [-.58,.58]) box(trough,m.ashlar,x,.27,0,.10,.19,.31);
 }
 
+
+function backTerrain() {
+  const g=group(court,0,0,0);
+  g.name='房后水沟与后山树林';
+  const back=platformBack, x0=-22, x1=17;
+  const sstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t);};
+  // Near bank between the back wall and the ditch.
+  const bankRow=z=>{const r=[]; for(let i=0;i<=13;i++) r.push(vec(mix(x0,x1,i/13),.012,z)); return r;};
+  surfaceGrid(g,m.packedEarth,[bankRow(back+.01),bankRow(-9.66)]);
+  // The ditch: a shallow channel running along the back, fading out at both ends.
+  const prof=[[-9.66,.012],[-10.04,-.62],[-11.06,-.62],[-11.44,.012]];
+  const ditchRows=[];
+  for(let i=0;i<=28;i++) {
+    const x=mix(x0,x1,i/28);
+    const df=sstep(x0,x0+4,x)*(1-sstep(x1-4,x1,x));
+    const wob=Math.sin(x*.45)*.06;
+    ditchRows.push(prof.map(([z,y])=>vec(x,.012+(y-.012)*df,z+wob)));
+  }
+  surfaceGrid(g,m.packedEarth,ditchRows);
+  const water=new T.MeshStandardMaterial({color:0x46584f,roughness:.15,metalness:.08});
+  surfaceGrid(g,water,[
+    [vec(-17,-.42,-11.02),vec(-17,-.42,-10.08)],
+    [vec(15,-.42,-11.02),vec(15,-.42,-10.08)]]);
+  // Far bank.
+  surfaceGrid(g,m.packedEarth,[bankRow(-11.44),bankRow(-12.35)]);
+  // The hill behind: rises to about eave height, with a shoulder behind the annex.
+  function hillY(x,z) {
+    const s=sstep(-13,-19,x);
+    const foot=mix(-12.3,-9.6,s), range=mix(14,9.5,s);
+    const d=foot-z;
+    if(d<=0) return 0;
+    const t=clamp(d/range,0,1);
+    const fx=sstep(36,24,Math.abs(x));
+    return 6.3*t*t*(3-2*t)*fx+Math.sin(x*.33+2.1)*Math.sin(z*.41)*.22*t*fx;
+  }
+  const hillRows=[];
+  for(let j=0;j<=16;j++) {
+    const z=-11.3-j*1.55, row=[];
+    for(let i=0;i<=24;i++) { const x=mix(-36,36,i/24); row.push(vec(x,hillY(x,z),z)); }
+    hillRows.push(row);
+  }
+  surfaceGrid(g,m.packedEarth,hillRows);
+  // Forest on the hill: light distant trees, kept clear of the stair corridor.
+  const leafMats=[0x55682e,0x687a38,0x475a2a,0x5d7031].map(hex=>
+    new T.MeshStandardMaterial({color:hex,roughness:.95,flatShading:true}));
+  const crownGeo=new T.SphereGeometry(1,9,7);
+  let planted=0, guard=0;
+  while(planted<24 && guard++<500) {
+    const x=between(-28,28), z=between(-33,-13.8);
+    if(x>-23.5&&x<-14&&z>-20.5) continue;
+    const y=hillY(x,z);
+    if(y<.5) continue;
+    const h=between(4.4,7.6), tree=group(g,x,y-.06,z);
+    put(tree,new T.CylinderGeometry(.085,.15,h*.46,7),m.wood,0,h*.23,0);
+    const r=h*.30;
+    for(let k=0;k<3;k++) {
+      put(tree,crownGeo,pick(leafMats),between(-.3,.3)*r,h*(.52+k*.17),between(-.3,.3)*r,
+        r*between(.85,1.15),r*.74,r*between(.85,1.15));
+    }
+    planted++;
+  }
+  // Stairs from in front of the pig pen: flight A climbs north west of the
+  // terrace, a landing turns, and flight B climbs the hill shoulder.
+  const flightA=group(court,-21.0,0,-8.9);
+  flightA.name='猪圈前向左石阶';
+  annexStairs(flightA,1.35,13,.44,3.1,.25,0);
+  plasterBox(court,m.packedEarth,-20.6,1.51,-9.6,2.8,3.02,2.2);
+  plasterBox(court,m.plinth,-20.6,3.05,-9.6,2.84,.10,2.24);
+  plasterBox(court,m.bluestone,-19.9,2.97,-10.98,1.35,.14,.80);
+  const flightB=group(court,-18.2,0,-16.8,-0.235);
+  flightB.name='转上房后山坡石阶';
+  annexStairs(flightB,1.3,13,.44,4.9,2.95,0);
+  flush(g);
+  flush(court);
+}
+
 function tetheredBuffalo() {
   const front=platformFront;
   const animal=group(scene,galleryPlan.leftWalk[1]+2.49,.012,front+2.79,-.16);
@@ -6106,6 +6182,7 @@ function start() {
   courtyardGallery();
   courtyardLandscaping();
   leftAnnex();
+  backTerrain();
   tetheredBuffalo();
   renderer.shadowMap.needsUpdate=true;
 
